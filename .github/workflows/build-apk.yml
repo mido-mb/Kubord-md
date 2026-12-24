@@ -43,7 +43,7 @@ jobs:
               urllib.request.urlretrieve('https://raw.githubusercontent.com/mido-mb/Ooredoo-Net/main/app/src/main/java/com/example/MidoSplash.kt', splash)
           main='app/src/main/java/com/example/MainActivity.kt'; t=open(main).read()
           if 'MidoSplash' not in t:
-              assert 'RetroTypeApp()' in t; open(main,'w').write(t.replace('RetroTypeApp()','MidoSplash { RetroTypeApp() }',1))
+              assert 'RetroTypeApp(viewModel = vm)' in t; open(main,'w').write(t.replace('RetroTypeApp(viewModel = vm)','MidoSplash { RetroTypeApp(viewModel = vm) }',1))
           PY
       - name: Commit generated icon and splash
         run: |
