@@ -1,0 +1,6 @@
+{
+  "name": "RetroType",
+  "description": "Mechanical vintage typewriter keyboard supporting Arabic and English, emojis, clipboard history, sound effects, and light/dark themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
