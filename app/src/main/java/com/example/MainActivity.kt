@@ -14,7 +14,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val vm: MainViewModel = viewModel()
-            RetroTypeApp(viewModel = vm)
+            MidoSplash { RetroTypeApp(viewModel = vm) }
         }
     }
 }
