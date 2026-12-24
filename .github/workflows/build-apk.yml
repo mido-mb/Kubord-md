@@ -1,0 +1,107 @@
+name: Build RetroType APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare icon, splash and MIDO logo
+        run: |
+          python3 -m pip install -q pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import glob, os, shutil, urllib.request
+          srcs = glob.glob('assets/retrotype-icon.webp') or glob.glob('media-generation-*.webp')
+          assert srcs, 'icon source missing'
+          os.makedirs('assets', exist_ok=True)
+          if srcs[0] != 'assets/retrotype-icon.webp':
+              shutil.copy(srcs[0], 'assets/retrotype-icon.webp'); os.remove(srcs[0])
+          im = Image.open('assets/retrotype-icon.webp').convert('RGBA')
+          s = min(im.size); im = im.crop(((im.width-s)//2,(im.height-s)//2,(im.width+s)//2,(im.height+s)//2))
+          for d,size in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
+              p=f'app/src/main/res/mipmap-{d}'; os.makedirs(p,exist_ok=True)
+              im.resize((size,size),Image.LANCZOS).save(f'{p}/ic_launcher.png')
+              r=im.resize((size,size),Image.LANCZOS); m=Image.new('L',(size,size),0); ImageDraw.Draw(m).ellipse((0,0,size,size),fill=255); r.putalpha(m); r.save(f'{p}/ic_launcher_round.png')
+          os.makedirs('app/src/main/res/drawable-nodpi',exist_ok=True)
+          for f in ['app/src/main/res/drawable/ic_launcher_foreground.xml','app/src/main/res/drawable/ic_launcher_background.xml']:
+              if os.path.exists(f): os.remove(f)
+          fg=Image.new('RGBA',(432,432),(0,0,0,0)); inner=im.resize((316,316),Image.LANCZOS); fg.alpha_composite(inner,(58,58)); fg.save('app/src/main/res/drawable-nodpi/ic_launcher_foreground.png')
+          bg=im.resize((432,432),Image.LANCZOS); bg.save('app/src/main/res/drawable-nodpi/ic_launcher_background.png')
+          for name in ['ic_launcher.xml','ic_launcher_round.xml']:
+              p=f'app/src/main/res/mipmap-anydpi-v26/{name}'; os.makedirs(os.path.dirname(p),exist_ok=True)
+              open(p,'w').write('<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@drawable/ic_launcher_background" />\n    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n</adaptive-icon>\n')
+          logo='app/src/main/res/drawable/mido_logo.webp'
+          if not os.path.exists(logo):
+              urllib.request.urlretrieve('https://raw.githubusercontent.com/mido-mb/Ooredoo-Net/main/app/src/main/res/drawable/mido_logo.webp', logo)
+          splash='app/src/main/java/com/example/MidoSplash.kt'
+          if not os.path.exists(splash):
+              urllib.request.urlretrieve('https://raw.githubusercontent.com/mido-mb/Ooredoo-Net/main/app/src/main/java/com/example/MidoSplash.kt', splash)
+          main='app/src/main/java/com/example/MainActivity.kt'; t=open(main).read()
+          if 'MidoSplash' not in t:
+              assert 'RetroTypeApp()' in t; open(main,'w').write(t.replace('RetroTypeApp()','MidoSplash { RetroTypeApp() }',1))
+          PY
+      - name: Commit generated icon and splash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A assets app/src/main
+          if git diff --cached --quiet; then echo 'nothing to commit'; else git commit -m 'Add RetroType launcher icon and MIDO splash [skip ci]'; git push; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - id: version
+        run: echo "version=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts | head -1)" >> $GITHUB_OUTPUT
+      - id: signing-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android-signing
+          key: retrotype-signing-v1
+      - name: Prepare stable signing key (secret or cache, never committed)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p ~/.android-signing
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > ~/.android-signing/release.keystore; printf '%s' "$STORE_PASSWORD" > ~/.android-signing/pass.txt; printf '%s' "${KEY_PASSWORD:-$STORE_PASSWORD}" > ~/.android-signing/keypass.txt; fi
+          if [ ! -f ~/.android-signing/release.keystore ]; then openssl rand -hex 24 > ~/.android-signing/pass.txt; cp ~/.android-signing/pass.txt ~/.android-signing/keypass.txt; keytool -genkeypair -v -keystore ~/.android-signing/release.keystore -alias retrotype -keyalg RSA -keysize 2048 -validity 10000 -storepass "$(cat ~/.android-signing/pass.txt)" -keypass "$(cat ~/.android-signing/keypass.txt)" -dname 'CN=MIDO STUDIO, O=MIDO, C=DZ'; fi
+          echo "::add-mask::$(cat ~/.android-signing/pass.txt)"
+          echo "KEYSTORE_PATH=$HOME/.android-signing/release.keystore" >> $GITHUB_ENV
+          echo "STORE_PASSWORD=$(cat ~/.android-signing/pass.txt)" >> $GITHUB_ENV
+          echo "KEY_PASSWORD=$(cat ~/.android-signing/keypass.txt)" >> $GITHUB_ENV
+          echo 'KEY_ALIAS=retrotype' >> $GITHUB_ENV
+      - if: steps.signing-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android-signing
+          key: retrotype-signing-v1
+      - name: Accept Android SDK licences
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "RetroType-v${{ steps.version.outputs.version }}.apk"
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+          $APKSIGNER verify --print-certs "RetroType-v${{ steps.version.outputs.version }}.apk" | grep -i 'SHA-256' | head -1
+          ls -lh "RetroType-v${{ steps.version.outputs.version }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RetroType-v${{ steps.version.outputs.version }}
+          path: RetroType-v${{ steps.version.outputs.version }}.apk
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: RetroType v${{ steps.version.outputs.version }}
+          files: RetroType-v${{ steps.version.outputs.version }}.apk
+          body: |
+            RetroType v${{ steps.version.outputs.version }} — كيبورد آلة كاتبة ريترو للأندرويد.
+
+            كيبورد بستايل الآلة الكاتبة القديمة: أصوات واهتزاز ميكانيكي، تخطيطات متعددة، إيموجي، حافظة، اقتراحات كلمات، وثيمات قابلة للتخصيص. فعّله من إعدادات التطبيق: تفعيل الكيبورد ثم اختياره ككيبورد افتراضي.
