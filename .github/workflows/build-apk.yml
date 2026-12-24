@@ -61,7 +61,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.android-signing
-          key: retrotype-signing-v1
+          key: retrotype-signing-v2
       - name: Prepare stable signing key (secret or cache, never committed)
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -71,16 +71,17 @@ jobs:
           mkdir -p ~/.android-signing
           if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > ~/.android-signing/release.keystore; printf '%s' "$STORE_PASSWORD" > ~/.android-signing/pass.txt; printf '%s' "${KEY_PASSWORD:-$STORE_PASSWORD}" > ~/.android-signing/keypass.txt; fi
           if [ ! -f ~/.android-signing/release.keystore ]; then openssl rand -hex 24 > ~/.android-signing/pass.txt; cp ~/.android-signing/pass.txt ~/.android-signing/keypass.txt; keytool -genkeypair -v -keystore ~/.android-signing/release.keystore -alias retrotype -keyalg RSA -keysize 2048 -validity 10000 -storepass "$(cat ~/.android-signing/pass.txt)" -keypass "$(cat ~/.android-signing/keypass.txt)" -dname 'CN=MIDO STUDIO, O=MIDO, C=DZ'; fi
+                    keytool -changealias -keystore ~/.android-signing/release.keystore -alias retrotype -destalias upload -storepass "$(cat ~/.android-signing/pass.txt)" || true
           echo "::add-mask::$(cat ~/.android-signing/pass.txt)"
           echo "KEYSTORE_PATH=$HOME/.android-signing/release.keystore" >> $GITHUB_ENV
           echo "STORE_PASSWORD=$(cat ~/.android-signing/pass.txt)" >> $GITHUB_ENV
           echo "KEY_PASSWORD=$(cat ~/.android-signing/keypass.txt)" >> $GITHUB_ENV
-          echo 'KEY_ALIAS=retrotype' >> $GITHUB_ENV
+          echo 'KEY_ALIAS=upload' >> $GITHUB_ENV
       - if: steps.signing-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ~/.android-signing
-          key: retrotype-signing-v1
+          key: retrotype-signing-v2
       - name: Accept Android SDK licences
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
       - name: Build release APK
