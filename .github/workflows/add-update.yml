@@ -1,0 +1,9 @@
+name: Add forced update
+on: {workflow_dispatch: {}}
+permissions: {contents: write}
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: actions/checkout@v4}
+      - {name: Add forced update v1.2, run: "git config user.name mido-mb; git config user.email mido11mb@gmail.com; mkdir -p app/src/main/java/com/example/update; curl -sL https://raw.githubusercontent.com/mido-mb/mido-cart/main/app/src/main/java/com/example/update/ForcedUpdate.kt -o app/src/main/java/com/example/update/ForcedUpdate.kt; sed -i 's/mido-cart/Kubord-md/g' app/src/main/java/com/example/update/ForcedUpdate.kt; python3 - <<'PY'\nimport pathlib\nm=pathlib.Path('app/src/main/AndroidManifest.xml'); s=m.read_text()\nif 'REQUEST_INSTALL_PACKAGES' not in s: s=s.replace('</queries>','</queries>\\n<uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />')\nif 'ForcedUpdateActivity' not in s: s=s.replace('</application>','<activity android:name=\".update.ForcedUpdateActivity\" android:configChanges=\"orientation|screenSize|keyboardHidden\" android:excludeFromRecents=\"true\" android:exported=\"false\" android:theme=\"@android:style/Theme.Material.NoActionBar\" />\\n<provider android:name=\".update.ForcedUpdateInitProvider\" android:authorities=\"${applicationId}.forcedupdate.init\" android:exported=\"false\" android:initOrder=\"100\" />\\n</application>')\nm.write_text(s)\ng=pathlib.Path('app/build.gradle.kts'); t=g.read_text(); t=t.replace('versionCode = 2','versionCode = 3').replace('versionName = \"1.1\"','versionName = \"1.2\"'); g.write_text(t)\nPY\n git add -A; git commit -m 'Add forced in-app update, bump RetroType v1.2'; git push"}
